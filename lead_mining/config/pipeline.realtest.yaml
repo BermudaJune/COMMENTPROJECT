@@ -1,0 +1,35 @@
+﻿mode: real
+max_records: 10
+min_output_records: 1
+request_interval_seconds: 1.8
+request_timeout_seconds: 20
+keywords:
+  - 装修
+filters:
+  regions: [沈阳, 北京, 上海]
+  area:
+    min: 50
+    max: 200
+  budget_wan:
+    min: 1
+    max: 100
+crawler:
+  use_playwright: true
+  xiaohongshu:
+    headless: true
+    max_notes_per_keyword: 2
+    max_comments_per_note: 10
+    page_timeout_ms: 45000
+    storage_state_path: data/cookies/xhs_storage_state.json
+    cookie_env: XHS_COOKIE
+    manual_login_on_risk: false
+    manual_wait_ms: 60000
+  douyin:
+    headless: true
+    page_timeout_ms: 45000
+    manual_wait_ms: 60000
+llm:
+  enabled: false
+outputs:
+  excel_path: data/output/leads_real_test.xlsx
+  csv_path: data/output/leads_real_test.csv

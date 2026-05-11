@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>装修线索爬虫工作台</title>
+  <style>
+    :root{
+      --bg:#f3f7fb;
+      --card:#ffffff;
+      --text:#132238;
+      --sub:#4a6078;
+      --line:#d8e1ec;
+      --primary:#0f6ecf;
+      --ok:#0e9f6e;
+      --warn:#b26a00;
+    }
+    body{margin:0;font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(180deg,#e9f2fb, #f7fbff 30%, #f2f7fb);color:var(--text);}
+    .wrap{max-width:1200px;margin:24px auto;padding:0 16px;}
+    .title{font-size:28px;font-weight:700;letter-spacing:.5px;margin:0 0 4px;}
+    .desc{margin:0 0 18px;color:var(--sub);}
+    .grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px;}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;}
+    .card h3{margin:0 0 12px;font-size:18px;}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;}
+    .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;}
+    label{font-size:13px;color:var(--sub);display:block;margin-bottom:4px;}
+    input[type=text],input[type=number],input[type=date],textarea,select{
+      width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:14px;background:#fff;
+    }
+    textarea{min-height:110px;resize:vertical;}
+    .checks{display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 10px;}
+    .checks label{display:flex;align-items:center;gap:6px;margin:0;color:var(--text);}
+    .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;}
+    button{border:none;border-radius:9px;padding:10px 14px;font-weight:600;cursor:pointer;}
+    .primary{background:var(--primary);color:#fff;}
+    .ghost{background:#edf5ff;color:#0e4e8e;}
+    .note{font-size:12px;color:var(--sub);margin-top:8px;}
+    .ok{color:var(--ok);font-weight:600;}
+    .warn{color:var(--warn);}
+    .result-meta{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;}
+    .pill{background:#eef4fb;border-radius:999px;padding:5px 10px;font-size:13px;}
+    .issues{margin:8px 0 12px;padding-left:18px;}
+    .issues li{margin-bottom:4px;color:#6a3f00;}
+    .status{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;}
+    .status .box{border:1px solid var(--line);border-radius:10px;padding:10px;background:#f7fbff;}
+    .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;margin-left:6px;}
+    .tag-ok{background:#e8fff5;color:#0a7f55;}
+    .tag-warn{background:#fff2e6;color:#9a5b00;}
+    .tag-bad{background:#ffe8e8;color:#a30000;}
+    .preview-table{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed;word-break:break-all;}
+    .preview-table th,.preview-table td{border:1px solid var(--line);padding:6px;vertical-align:top;}
+    .preview-table th{background:#f0f6fd;}
+    @media (max-width: 980px){.grid{grid-template-columns:1fr;}.row,.row3{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1 class="title">装修线索爬虫工作台</h1>
+    <p class="desc">一页完成：登录态准备、关键词配置、爬取时间段、LLM 话术、结果预览与下载。</p>
+
+    {% if login_msg %}
+      <div class="card"><span class="ok">{{ login_msg }}</span></div>
+    {% endif %}
+
+    <div class="grid">
+      <div class="card">
+        <h3>1) 采集参数</h3>
+        <form action="{{ url_for('run_job') }}" method="post">
+          <label>平台</label>
+          <div class="checks">
+            <label><input type="checkbox" name="platforms" value="xiaohongshu" {% if 'xiaohongshu' in form.platforms %}checked{% endif %}>小红书</label>
+            <label><input type="checkbox" name="platforms" value="douyin" {% if 'douyin' in form.platforms %}checked{% endif %}>抖音</label>
+          </div>
+
+          <div class="row3">
+            <div>
+              <label>运行模式</label>
+              <select name="mode">
+                <option value="real" {% if form.mode=='real' %}selected{% endif %}>real（真实）</option>
+                <option value="mixed" {% if form.mode=='mixed' %}selected{% endif %}>mixed（真实+补全）</option>
+                <option value="mock" {% if form.mode=='mock' %}selected{% endif %}>mock（调试）</option>
+              </select>
+            </div>
+            <div>
+              <label>最大输出条数</label>
+              <input type="number" name="max_records" value="{{ form.max_records }}" min="1" max="300">
+            </div>
+            <div>
+              <label>Playwright模式</label>
+              <div class="checks">
+                <label><input type="checkbox" name="use_playwright" {% if form.use_playwright %}checked{% endif %}>启用</label>
+              </div>
+            </div>
+          </div>
+
+          <label>关键词（写1个也可以；支持回车/逗号分隔）</label>
+          <textarea name="keywords">{{ form.keywords }}</textarea>
+
+          <div class="row">
+            <div>
+              <label>爬取时间段开始（按评论时间过滤）</label>
+              <input type="date" name="start_time" value="{{ form.start_time }}">
+            </div>
+            <div>
+              <label>爬取时间段结束（按评论时间过滤）</label>
+              <input type="date" name="end_time" value="{{ form.end_time }}">
+            </div>
+          </div>
+
+          <h3>2) 大模型话术参数</h3>
+          <div class="checks">
+            <label><input type="checkbox" name="llm_enabled" {% if form.llm_enabled %}checked{% endif %}>启用 LLM 话术生成</label>
+          </div>
+          <div class="row3">
+            <div>
+              <label>模型名</label>
+              <input type="text" name="llm_model" value="{{ form.llm_model }}">
+            </div>
+            <div>
+              <label>Base URL（可留空用 .env）</label>
+              <input type="text" name="llm_base_url" value="{{ form.llm_base_url }}">
+            </div>
+            <div>
+              <label>API Key（可留空用 .env）</label>
+              <input type="text" name="llm_api_key" value="">
+            </div>
+          </div>
+
+          <h3>3) 平台运行细节</h3>
+          <div class="checks">
+            <label><input type="checkbox" name="xhs_headless" {% if form.xhs_headless %}checked{% endif %}>小红书无头模式</label>
+            <label><input type="checkbox" name="dy_headless" {% if form.dy_headless %}checked{% endif %}>抖音无头模式</label>
+            <label><input type="checkbox" name="xhs_manual_login" {% if form.xhs_manual_login %}checked{% endif %}>小红书遇风控等待人工处理</label>
+          </div>
+
+          <div class="btns">
+            <button type="submit" class="primary">开始采集并导出</button>
+          </div>
+          <p class="note">提示：抖音常见验证码场景，建议取消“无头模式”后人工过验证。</p>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>快速操作</h3>
+        <div class="btns" style="margin-bottom:8px;">
+          <a class="ghost" href="{{ url_for('check_status') }}" style="text-decoration:none;display:inline-block;padding:10px 14px;border-radius:9px;">刷新登录状态</a>
+        </div>
+        <div class="status">
+          <div class="box">
+            <strong>小红书</strong>
+            {% set xs = login_status.get('xiaohongshu', {}) %}
+            {% if xs.state == 'ok' %}
+              <span class="tag tag-ok">已登录</span>
+            {% elif xs.state in ['guest','missing'] %}
+              <span class="tag tag-warn">未就绪</span>
+            {% else %}
+              <span class="tag tag-bad">异常</span>
+            {% endif %}
+            <div class="note">{{ xs.message }}</div>
+          </div>
+          <div class="box">
+            <strong>抖音</strong>
+            {% set ds = login_status.get('douyin', {}) %}
+            {% if ds.state == 'ok' %}
+              <span class="tag tag-ok">已检测到会话</span>
+            {% elif ds.state in ['guest','missing'] %}
+              <span class="tag tag-warn">未就绪</span>
+            {% else %}
+              <span class="tag tag-bad">异常</span>
+            {% endif %}
+            <div class="note">{{ ds.message }}</div>
+          </div>
+        </div>
+
+        <form action="{{ url_for('prepare_login') }}" method="post">
+          <div class="row">
+            <div>
+              <label>准备登录平台</label>
+              <select name="prepare_platform">
+                <option value="all">全部（小红书+抖音）</option>
+                <option value="xhs">仅小红书</option>
+                <option value="douyin">仅抖音</option>
+              </select>
+            </div>
+            <div>
+              <label>等待时间（毫秒）</label>
+              <input type="number" name="prepare_wait_ms" value="180000" min="30000" max="900000">
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>浏览器通道（可选）</label>
+              <input type="text" name="prepare_channel" placeholder="chrome / msedge">
+            </div>
+            <div></div>
+          </div>
+          <div class="btns">
+            <button type="submit" class="ghost">打开浏览器并保存登录态</button>
+          </div>
+          <p class="note">会保存到 <code>data/cookies/*_storage_state.json</code>。</p>
+        </form>
+      </div>
+    </div>
+
+    {% if result %}
+      <div class="card" style="margin-top:16px;">
+        <h3>采集结果</h3>
+        <div class="result-meta">
+          <span class="pill">原始评论数：{{ result.comment_count }}</span>
+          <span class="pill">线索数：{{ result.lead_count }}</span>
+          <span class="pill"><a href="{{ url_for('download', filename=result.excel_name) }}">下载 Excel</a></span>
+          <span class="pill"><a href="{{ url_for('download', filename=result.csv_name) }}">下载 CSV</a></span>
+        </div>
+        {% if result.issues %}
+          <ul class="issues">
+            {% for item in result.issues %}
+              <li>{{ item }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        {% if result.diagnosis %}
+          <h4>失败原因与建议</h4>
+          <ul class="issues">
+            {% for tip in result.diagnosis %}
+              <li>{{ tip }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        <div>{{ result.preview_html | safe }}</div>
+      </div>
+    {% endif %}
+  </div>
+</body>
+</html>

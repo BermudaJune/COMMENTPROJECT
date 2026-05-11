@@ -1,0 +1,72 @@
+mode: real
+max_records: 30
+min_output_records: 5
+request_interval_seconds: 1.8
+request_timeout_seconds: 20
+
+keywords:
+  - 装修公司推荐
+  - 装修避坑
+  - 全包装修
+  - 半包装修
+  - 旧房翻新
+  - 新房装修
+  - 装修预算
+  - 装修报价
+  - 装修设计
+  - 交房装修
+
+competitor_accounts:
+  douyin:
+    - 示例装修账号A
+  xiaohongshu:
+    - 示例装修账号B
+
+filters:
+  regions:
+    - 沈阳
+    - 北京
+    - 上海
+  area:
+    min: 70
+    max: 180
+  budget_wan:
+    min: 8
+    max: 80
+
+crawler:
+  use_playwright: true
+  xiaohongshu:
+    # 默认非无头，便于处理风控验证
+    headless: false
+    browser_channel: ""
+    max_notes_per_keyword: 3
+    max_comments_per_note: 20
+    page_timeout_ms: 60000
+    storage_state_path: data/cookies/xhs_storage_state.json
+    cookie_env: XHS_COOKIE
+    manual_login_on_risk: true
+    manual_wait_ms: 120000
+    auto_prepare_login: false
+  douyin:
+    # 抖音当前为半自动方案，默认非无头，便于人工过验证码
+    headless: false
+    browser_channel: ""
+    page_timeout_ms: 60000
+    manual_wait_ms: 120000
+    storage_state_path: data/cookies/douyin_storage_state.json
+    cookie_env: DOUYIN_COOKIE
+
+llm:
+  enabled: true
+  provider: openai_compatible
+  api_key: ""
+  api_key_env: OPENAI_API_KEY
+  base_url: ""
+  base_url_env: LLM_BASE_URL
+  model: gpt-4o-mini
+  timeout_seconds: 30
+
+outputs:
+  excel_path: data/output/leads.xlsx
+  csv_path: data/output/leads.csv
