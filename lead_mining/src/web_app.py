@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import traceback
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -21,6 +22,8 @@ from lead_mining.core.config import load_config
 from lead_mining.core.http_client import RequestManager
 from lead_mining.core.types import CrawlIssue, RawComment
 from lead_mining.exporters.file_exporter import OUTPUT_COLUMNS, export_leads
+from lead_mining.fetchers.mediacrawler_fetcher import MediaCrawlerFetcher
+from lead_mining.fetchers.real_comment_fetcher import FetchRequest
 from lead_mining.services.pipeline_service import LeadPipelineService
 
 
@@ -43,6 +46,14 @@ HOT_KEYWORDS = [
     "装修设计",
     "交房装修",
 ]
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(exc: Exception):
+    if os.environ.get("WEB_APP_DEBUG_ERRORS", "1") == "1":
+        detail = traceback.format_exc()
+        return f"<h3>Internal Server Error</h3><pre>{detail}</pre>", 500
+    return "Internal Server Error", 500
 
 
 def load_simple_env(path: Path) -> None:
@@ -85,6 +96,24 @@ def parse_keywords(text: str) -> List[str]:
     return out
 
 
+def parse_text_list(text: str) -> List[str]:
+    raw = (text or "").strip()
+    if not raw:
+        return []
+    parts = re.split(r"[\n,，；;]+", raw)
+    out: List[str] = []
+    for item in parts:
+        val = item.strip()
+        if not val:
+            continue
+        if "请输入" in val or "示例" in val:
+            continue
+        if "example" in val.lower():
+            continue
+        out.append(val)
+    return out
+
+
 def parse_comment_time(raw: str, crawl_time: datetime) -> datetime:
     text = (raw or "").strip()
     if not text:
@@ -107,6 +136,9 @@ def build_runtime_config(form: Dict[str, str], platforms: List[str]) -> Dict[str
     keywords = parse_keywords(form.get("keywords") or "")
     if keywords:
         cfg["keywords"] = keywords
+    competitors = cfg.setdefault("competitor_accounts", {})
+    competitors["xiaohongshu"] = parse_text_list(form.get("xhs_creators") or "")
+    competitors["douyin"] = parse_text_list(form.get("douyin_creators") or "")
 
     mode = form.get("mode") or "real"
     cfg["mode"] = mode
@@ -142,6 +174,34 @@ def run_pipeline(cfg: Dict[str, Any]) -> Dict[str, Any]:
     issues: List[CrawlIssue] = []
     platforms = set(cfg.get("_run_platforms", []))
     use_playwright = bool((cfg.get("crawler", {}) or {}).get("use_playwright", False))
+    fetcher_type = str((cfg.get("real_fetcher", {}) or {}).get("type", "")).strip().lower()
+
+    if fetcher_type == "mediacrawler":
+        requests: List[FetchRequest] = []
+        if "xiaohongshu" in platforms:
+            requests.append(
+                FetchRequest(
+                    platform="xiaohongshu",
+                    keywords=cfg.get("keywords", []) or [],
+                    competitor_accounts=((cfg.get("competitor_accounts", {}) or {}).get("xiaohongshu", []) or []),
+                    start_time=cfg.get("_start_time", ""),
+                    end_time=cfg.get("_end_time", ""),
+                )
+            )
+        if "douyin" in platforms:
+            requests.append(
+                FetchRequest(
+                    platform="douyin",
+                    keywords=cfg.get("keywords", []) or [],
+                    competitor_accounts=((cfg.get("competitor_accounts", {}) or {}).get("douyin", []) or []),
+                    start_time=cfg.get("_start_time", ""),
+                    end_time=cfg.get("_end_time", ""),
+                )
+            )
+        rows, its = MediaCrawlerFetcher(cfg).fetch_multi(requests)
+        comments.extend(rows)
+        issues.extend(its)
+        platforms = set()
 
     if "xiaohongshu" in platforms:
         if use_playwright:
@@ -320,9 +380,12 @@ def get_login_status() -> Dict[str, Dict[str, str]]:
 def default_form_values() -> Dict[str, Any]:
     cfg = load_config("config/pipeline.yaml")
     kw = cfg.get("keywords", []) or HOT_KEYWORDS
+    cp = cfg.get("competitor_accounts", {}) or {}
     return {
         "mode": cfg.get("mode", "real"),
         "keywords": "\n".join(kw),
+        "xhs_creators": "\n".join((cp.get("xiaohongshu", []) or [])),
+        "douyin_creators": "\n".join((cp.get("douyin", []) or [])),
         "max_records": cfg.get("max_records", 30),
         "platforms": ["xiaohongshu", "douyin"],
         "use_playwright": bool((cfg.get("crawler", {}) or {}).get("use_playwright", True)),

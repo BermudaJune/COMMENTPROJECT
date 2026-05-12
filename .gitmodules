@@ -1,0 +1,3 @@
+[submodule "lead_mining/third_party/MediaCrawler"]
+	path = lead_mining/third_party/MediaCrawler
+	url = https://github.com/NanmiCoder/MediaCrawler.git

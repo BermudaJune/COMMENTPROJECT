@@ -99,6 +99,17 @@
 
           <div class="row">
             <div>
+              <label>小红书创作者ID（可选，回车/逗号分隔）</label>
+              <textarea name="xhs_creators" placeholder="例如：5f7a0f000000000001234567">{{ form.xhs_creators }}</textarea>
+            </div>
+            <div>
+              <label>抖音创作者ID（可选，回车/逗号分隔）</label>
+              <textarea name="douyin_creators" placeholder="例如：MS4wLjABAAAAxxxxxxxx">{{ form.douyin_creators }}</textarea>
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
               <label>爬取时间段开始（按评论时间过滤）</label>
               <input type="date" name="start_time" value="{{ form.start_time }}">
             </div>

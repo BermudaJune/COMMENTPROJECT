@@ -1,0 +1,52 @@
+mode: real
+max_records: 80
+min_output_records: 5
+
+keywords:
+  - 装修公司推荐
+  - 半包装修报价
+  - 交房装修
+
+competitor_accounts:
+  douyin: []
+  xiaohongshu: []
+
+real_fetcher:
+  type: mediacrawler
+
+mediacrawler:
+  platforms: ["douyin"]
+  path: third_party/MediaCrawler
+  python_bin: python
+  login_type: qrcode
+  save_data_option: json
+  max_retries: 3
+  base_retry_sleep_seconds: 12
+  enable_get_comments: true
+  enable_get_sub_comments: false
+  max_notes_count: 80
+  batches_per_keyword: 1
+  keyword_batch_size: 3
+
+filters:
+  regions: []
+  area:
+    min: 0
+    max: 1000
+  budget_wan:
+    min: 0
+    max: 1000
+
+llm:
+  enabled: false
+  provider: openai_compatible
+  api_key: ""
+  api_key_env: OPENAI_API_KEY
+  base_url: ""
+  base_url_env: LLM_BASE_URL
+  model: gpt-4o-mini
+  timeout_seconds: 30
+
+outputs:
+  excel_path: data/output/real_leads_{date}.xlsx
+  csv_path: data/output/real_leads_{date}.csv

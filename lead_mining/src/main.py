@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 from typing import List
+from datetime import datetime
 
 from lead_mining.adapters.douyin_adapter import DouyinAdapter
 from lead_mining.adapters.douyin_playwright_adapter import DouyinPlaywrightAdapter
@@ -14,6 +15,8 @@ from lead_mining.core.config import load_config
 from lead_mining.core.http_client import RequestManager
 from lead_mining.core.types import CrawlIssue, RawComment
 from lead_mining.exporters.file_exporter import export_leads
+from lead_mining.fetchers.mediacrawler_fetcher import MediaCrawlerFetcher
+from lead_mining.fetchers.real_comment_fetcher import FetchRequest
 from lead_mining.services.pipeline_service import LeadPipelineService, fill_min_records
 
 
@@ -64,17 +67,38 @@ def main() -> None:
     max_records = int(cfg.get("max_records", 20))
     crawler_cfg = cfg.get("crawler", {}) or {}
     use_playwright = bool(crawler_cfg.get("use_playwright", False))
+    fetcher_type = str((cfg.get("real_fetcher", {}) or {}).get("type", "")).strip().lower()
 
     if mode in {"real", "mixed"}:
-        if use_playwright:
+        if fetcher_type == "mediacrawler":
+            mc_platforms = ((cfg.get("mediacrawler", {}) or {}).get("platforms", ["xiaohongshu", "douyin"]) or [])
+            requests = []
+            for platform in mc_platforms:
+                p = str(platform).strip().lower()
+                if p not in {"xiaohongshu", "douyin"}:
+                    continue
+                requests.append(
+                    FetchRequest(
+                        platform=p,
+                        keywords=cfg.get("keywords", []) or [],
+                        competitor_accounts=((cfg.get("competitor_accounts", {}) or {}).get(p, []) or []),
+                    )
+                )
+            real_items, real_issues = MediaCrawlerFetcher(cfg).fetch_multi(requests)
+            comments.extend(real_items)
+            issues.extend(real_issues)
+        elif use_playwright:
             xhs_items, xhs_issues = XiaohongshuPlaywrightAdapter(cfg).collect()
             dy_items, dy_issues = DouyinPlaywrightAdapter(cfg).collect()
+            comments.extend(xhs_items)
+            comments.extend(dy_items)
+            issues.extend(xhs_issues + dy_issues)
         else:
             xhs_items, xhs_issues = XiaohongshuAdapter(cfg, rm).collect()
             dy_items, dy_issues = DouyinAdapter(cfg, rm).collect()
-        comments.extend(xhs_items)
-        comments.extend(dy_items)
-        issues.extend(xhs_issues + dy_issues)
+            comments.extend(xhs_items)
+            comments.extend(dy_items)
+            issues.extend(xhs_issues + dy_issues)
 
     lead_pipeline = LeadPipelineService(cfg)
 
@@ -97,8 +121,8 @@ def main() -> None:
         leads = fill_min_records(leads, min_output)
 
     outputs = cfg.get("outputs", {}) or {}
-    excel_path = outputs.get("excel_path", "data/output/leads.xlsx")
-    csv_path = outputs.get("csv_path", "data/output/leads.csv")
+    excel_path = _resolve_output_path(outputs.get("excel_path", "data/output/leads_{date}.xlsx"))
+    csv_path = _resolve_output_path(outputs.get("csv_path", "data/output/leads_{date}.csv"))
     export_leads(leads, excel_path=excel_path, csv_path=csv_path)
 
     print(f"[done] comments_collected={len(comments)} leads_exported={len(leads)}")
@@ -147,6 +171,11 @@ def run_prepare_login(target: str, wait_ms: int, browser_channel: str) -> None:
             cmd.extend(["--channel", browser_channel.strip()])
         print(f"[login] preparing {platform} state ...")
         subprocess.run(cmd, check=True)
+
+
+def _resolve_output_path(path_template: str) -> str:
+    today = datetime.now().strftime("%Y%m%d")
+    return str(path_template).replace("{date}", today)
 
 
 if __name__ == "__main__":

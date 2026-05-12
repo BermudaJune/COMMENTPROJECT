@@ -1,26 +1,17 @@
 mode: real
-max_records: 30
+max_records: 60
 min_output_records: 5
 request_interval_seconds: 1.8
 request_timeout_seconds: 20
 
 keywords:
   - 装修公司推荐
-  - 装修避坑
-  - 全包装修
-  - 半包装修
-  - 旧房翻新
-  - 新房装修
-  - 装修预算
-  - 装修报价
-  - 装修设计
+  - 半包装修报价
   - 交房装修
 
 competitor_accounts:
-  douyin:
-    - 示例装修账号A
-  xiaohongshu:
-    - 示例装修账号B
+  douyin: []
+  xiaohongshu: []
 
 filters:
   regions:
@@ -28,16 +19,40 @@ filters:
     - 北京
     - 上海
   area:
-    min: 70
-    max: 180
+    min: 50
+    max: 220
   budget_wan:
-    min: 8
-    max: 80
+    min: 5
+    max: 120
+
+# real_fetcher.type:
+# - mediacrawler: use MediaCrawler as real source
+# - empty: fallback to existing adapters
+real_fetcher:
+  type: mediacrawler
+
+mediacrawler:
+  # set to your local clone path
+  path: third_party/MediaCrawler
+  # leave empty to use current interpreter (recommended with conda)
+  python_bin: ""
+  # disable CDP-by-port by default; let Playwright launch browser directly
+  enable_cdp_mode: false
+  cdp_connect_existing: false
+  headless: false
+  login_type: qrcode
+  save_data_option: json
+  max_retries: 3
+  base_retry_sleep_seconds: 10
+  enable_get_comments: true
+  enable_get_sub_comments: false
+  max_notes_count: 50
+  batches_per_keyword: 1
+  keyword_batch_size: 3
 
 crawler:
   use_playwright: true
   xiaohongshu:
-    # 默认非无头，便于处理风控验证
     headless: false
     browser_channel: ""
     max_notes_per_keyword: 3
@@ -49,7 +64,6 @@ crawler:
     manual_wait_ms: 120000
     auto_prepare_login: false
   douyin:
-    # 抖音当前为半自动方案，默认非无头，便于人工过验证码
     headless: false
     browser_channel: ""
     page_timeout_ms: 60000
@@ -68,5 +82,5 @@ llm:
   timeout_seconds: 30
 
 outputs:
-  excel_path: data/output/leads.xlsx
-  csv_path: data/output/leads.csv
+  excel_path: data/output/leads_{date}.xlsx
+  csv_path: data/output/leads_{date}.csv
